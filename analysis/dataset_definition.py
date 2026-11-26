@@ -14,7 +14,8 @@ from ehrql.tables.tpp import (
 import codelists
 
 from variable_lib import (
-  emergency_care_diagnosis_matches
+  emergency_care_diagnosis_matches,
+  get_eligible_registrations
 )
 
 study_start_date = "2023-09-01"
@@ -27,17 +28,22 @@ dataset.configure_dummy_data(population_size=10000, additional_population_constr
 # Age 65 or over
 # date age 65
 age_65 = patients.date_of_birth + years(65)
-# latest of study start or when 65
+# finding registration date before end of study
+first_registration_date = (
+  get_eligible_registrations(study_start_date, study_end_date)
+  .sort_by(practice_registrations.start_date)
+  .first_for_patient().start_date
+)
+# latest of study start or when 65 or when registered
 index_age_date = case(
-    when(age_65.is_before(study_end_date)).then(maximum_of(study_start_date, age_65))
+    when(age_65.is_before(study_end_date)).then(maximum_of(study_start_date, age_65, first_registration_date))
 )
 # age between 0 and 110 and not missing
 age = patients.age_on(index_age_date)
 valid_age = (age >=65) & (age <= 100)
 # Alive at latest of study start or when 65
-was_alive = ((ons_deaths.date.is_after(index_age_date) | ons_deaths.date.is_null()))
-# Registered at latest of study start or when 65
-was_registered = practice_registrations.for_patient_on(index_age_date).exists_for_patient()
+death_date = ons_deaths.date.when_null_then(patients.date_of_death)
+was_alive = death_date.is_after(index_age_date) | death_date.is_null()
 # known sex
 has_known_sex = patients.sex.is_in(["female", "male"])
 # known IMD
@@ -50,11 +56,9 @@ living_carehome = (
     ).when_null_then(False)
 
 dataset.define_population(
-    age_65.is_before(study_end_date)
+    valid_age
     & was_alive
-    & was_registered
     & has_known_sex
-    & valid_age
     & has_known_imd
     & ~ living_carehome 
     )
@@ -66,7 +70,7 @@ dataset.index_date = index_age_date
 dataset.dereg_date = (
   (practice_registrations.for_patient_on(dataset.index_date)).end_date
 )
-dataset.ons_death_date = ons_deaths.date
+dataset.ons_death_date = death_date
 age_100 = patients.date_of_birth + years(100)
 dataset.end_fu = minimum_of(study_end_date, dataset.dereg_date, dataset.ons_death_date, age_100)
 # Other variables
@@ -79,8 +83,7 @@ dataset.imd_quintile = case(
     when(imd_rounded <= int(max_imd * 2 / 5)).then(2),
     when(imd_rounded <= int(max_imd * 3 / 5)).then(3),
     when(imd_rounded <= int(max_imd * 4 / 5)).then(4),
-    when(imd_rounded <= max_imd).then(5),
-    otherwise = 99
+    when(imd_rounded <= max_imd).then(5)
     )
 # Age
 dataset.age = patients.age_on(dataset.index_date)

@@ -20,26 +20,28 @@ stat_headers <- function(tbl) {
 
 # Import and format ethnicity into one variable
 cr_data <- read_feather("output/dataset.arrow") %>% 
+    droplevels() %>%
     mutate(
-        ethnicity6_from_codes = relevel(factor(ethnicity6_gp,
-                                     levels = c("1", "2", "3", "4", "5"),
-                                     labels = c("White", "Mixed",
-                                                "Asian or Asian British",
-                                                "Black or Black British",
-                                                "Other Ethnic Groups"),
-                                     ordered = FALSE), ref = "White"),
-        ethnicity6_from_sus = relevel(factor(recode(
-                    ethnicity_sus, "A" = "White", "B" = "White", "C" = "White",
-                    "D" = "Mixed", "E" = "Mixed", "F" = "Mixed", "G" = "Mixed",
-                    "H" = "Asian or Asian British", "J" = "Asian or Asian British",
-                    "K" = "Asian or Asian British", "L" = "Asian or Asian British",
-                    "M" = "Black or Black British", "N" = "Black or Black British",
-                    "P" = "Black or Black British", "R" = "Other Ethnic Groups",
-                    "S" = "Other Ethnic Groups"), ordered = F), ref = "White"),
-        ethnicity6_combined = if_else(
-                is.na(ethnicity6_from_codes), if_else(is.na(ethnicity6_from_sus), "Unknown", ethnicity6_from_sus), 
-                ethnicity6_from_codes
+        ethnicity6_from_codes = case_match(
+            ethnicity6_gp,
+            "1" ~ "White",
+            "2" ~ "Mixed",
+            "3" ~ "Asian or Asian British",
+            "4" ~ "Black or Black British",
+            "5" ~ "Other Ethnic Groups"
         ),
+        ethnicity6_from_sus = case_match(
+            ethnicity_sus,
+            c("A", "B", "C") ~ "White",
+            c("D", "E", "F", "G") ~ "Mixed",
+            c("H", "J", "K", "L") ~ "Asian or Asian British",
+            c("M", "N", "P") ~ "Black or Black British",
+            c("R", "S") ~ "Other Ethnic Groups"
+        ),
+        ethnicity6_combined = coalesce(ethnicity6_from_codes, ethnicity6_from_sus) %>%
+            factor(levels = c("White", "Mixed", "Asian or Asian British",
+                            "Black or Black British", "Other Ethnic Groups")) %>%
+            fct_na_value_to_level("Unknown"),
         days_fu = (end_fu - index_date),
         rsv_gp = !is.na(rsv_gp_date) & rsv_gp_date <= end_fu,
         rsv_sc = !is.na(rsv_sc_date) & rsv_sc_date <= end_fu,
@@ -57,7 +59,7 @@ write_feather(cr_data, here("output", "an_dataset_clean.arrow"))
 # Generate baseline table
 baseline_table <- cr_data %>%
     select(age, age_group, sex, ethnicity6_combined, imd_quintile) %>%
-     mutate(ethnicity6_combined = fct_na_value_to_level(
+    mutate(ethnicity6_combined = fct_na_value_to_level(
                 ethnicity6_combined, 
                 level = "Missing")) %>%
     tbl_summary(
@@ -132,8 +134,38 @@ rates_gp_round <- rates_gp %>%
     ) %>% 
     select(-n, -gp_events, -person_years_gp)
 
+rates_sc_round <- rates_sc %>%
+    mutate(
+      n_mid6 = if_else(n <= 7, NA_real_, roundmid_any(n)),
+      sc_events_mid6 = if_else(sc_events <= 7, NA_real_, roundmid_any(sc_events)),
+      person_years_sc_mid6 = if_else(person_years_sc <= 7,
+                                 NA_real_,
+                                 roundmid_any(person_years_sc)),
+      sc_rate_mid6 = round(
+        (sc_events_mid6 / person_years_sc_mid6) * 1000,
+        5
+      )
+    ) %>% 
+    select(-n, -sc_events, -person_years_sc)
+
+rates_emerg_round <- rates_emerg %>%
+    mutate(
+      n_mid6 = if_else(n <= 7, NA_real_, roundmid_any(n)),
+      emerg_events_mid6 = if_else(emerg_events <= 7, NA_real_, roundmid_any(emerg_events)),
+      person_years_emerg_mid6 = if_else(person_years_emerg <= 7,
+                                 NA_real_,
+                                 roundmid_any(person_years_emerg)),
+      emerg_rate_mid6 = round(
+        (emerg_events_mid6 / person_years_emerg_mid6) * 1000,
+        5
+      )
+    ) %>% 
+    select(-n, -emerg_events, -person_years_emerg)
+
 write_csv(as_tibble(rates_gp), here(outdir, "rates_gp.csv"))
 write_csv(as_tibble(rates_sc), here(outdir, "rates_sc.csv"))
 write_csv(as_tibble(rates_emerg), here(outdir, "rates_emerg.csv"))
 
 write_csv(as_tibble(rates_gp_round), here(outdir, "rates_gp_r.csv"))
+write_csv(as_tibble(rates_sc_round), here(outdir, "rates_sc_r.csv"))
+write_csv(as_tibble(rates_emerg_round), here(outdir, "rates_emerg_r.csv"))
