@@ -61,7 +61,7 @@ baseline_table <- cr_data %>%
     select(age, age_group, sex, ethnicity6_combined, imd_quintile) %>%
     mutate(ethnicity6_combined = fct_na_value_to_level(
                 ethnicity6_combined, 
-                level = "Missing")) %>%
+                level = "Unknown")) %>%
     tbl_summary(
                 missing = "no",
                 by = imd_quintile
@@ -132,7 +132,7 @@ rates_gp_round <- rates_gp %>%
         5
       )
     ) %>% 
-    select(-n, -gp_events, -person_years_gp)
+    select(-n, -gp_events, -person_years_gp, -rate_gp_per_1000)
 
 rates_sc_round <- rates_sc %>%
     mutate(
@@ -146,7 +146,7 @@ rates_sc_round <- rates_sc %>%
         5
       )
     ) %>% 
-    select(-n, -sc_events, -person_years_sc)
+    select(-n, -sc_events, -person_years_sc, -rate_sc_per_1000)
 
 rates_emerg_round <- rates_emerg %>%
     mutate(
@@ -160,7 +160,7 @@ rates_emerg_round <- rates_emerg %>%
         5
       )
     ) %>% 
-    select(-n, -emerg_events, -person_years_emerg)
+    select(-n, -emerg_events, -person_years_emerg, -rate_emerg_per_1000)
 
 write_csv(as_tibble(rates_gp), here(outdir, "rates_gp.csv"))
 write_csv(as_tibble(rates_sc), here(outdir, "rates_sc.csv"))
