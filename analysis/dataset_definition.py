@@ -40,7 +40,7 @@ index_age_date = case(
 )
 # age between 0 and 110 and not missing
 age = patients.age_on(index_age_date)
-valid_age = (age >=65) & (age <= 100)
+valid_age = (age >=65) & (age < 110)
 # Alive at latest of study start or when 65
 death_date = ons_deaths.date.when_null_then(patients.date_of_death)
 was_alive = death_date.is_after(index_age_date) | death_date.is_null()
@@ -71,8 +71,8 @@ dataset.dereg_date = (
   (practice_registrations.for_patient_on(dataset.index_date)).end_date
 )
 dataset.ons_death_date = death_date
-age_100 = patients.date_of_birth + years(100)
-dataset.end_fu = minimum_of(study_end_date, dataset.dereg_date, dataset.ons_death_date, age_100)
+dataset.age_110 = patients.date_of_birth + years(110)
+dataset.end_fu = minimum_of(study_end_date, dataset.dereg_date, dataset.ons_death_date, dataset.age_110)
 # Other variables
 #IMD
 imd_rounded = addresses.for_patient_on(dataset.index_date).imd_rounded
@@ -93,7 +93,7 @@ dataset.age_group = case(
     when((dataset.age >= 75) & (dataset.age < 80)).then("75-79"),
     when((dataset.age >= 80) & (dataset.age < 85)).then("80-84"),
     when((dataset.age >= 85) & (dataset.age < 90)).then("85-89"),
-    when((dataset.age >= 90) & (dataset.age < 100)).then("90+")
+    when((dataset.age >= 90) & (dataset.age < 110)).then("90+")
 )
 # Sex
 dataset.sex = patients.sex
